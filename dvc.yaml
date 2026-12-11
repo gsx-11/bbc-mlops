@@ -1,0 +1,62 @@
+# Hydra <-> DVC link: Hydra's YAML files in conf/ ARE the DVC params files.
+# Each stage lists the keys/files it reads under `params:`, so changing a value
+# in conf/ reruns only the stages that depend on it.
+stages:
+  prepare:
+    cmd: python -m src.prepare
+    deps:
+      - src/prepare.py
+      - src/preprocessing.py
+      - data/raw/bbc-text.csv
+    params:
+      - conf/config.yaml:
+          - seed
+          - data.test_size
+      - conf/preprocess/base.yaml:
+      - conf/preprocess/lemma.yaml:
+    outs:
+      - data/processed
+
+  features:
+    cmd: python -m src.features
+    deps:
+      - src/features.py
+      - data/processed
+    params:
+      - conf/features/tfidf.yaml:
+    outs:
+      - data/features
+
+  train:
+    foreach:
+      - logreg
+      - naive_bayes
+    do:
+      cmd: python -m src.train model=${item}
+      deps:
+        - src/train.py
+        - src/utils.py
+        - data/features/X_train.npz
+        - data/processed/train.csv
+      params:
+        - conf/model/${item}.yaml:
+      outs:
+        - models/${item}.joblib
+
+  evaluate:
+    foreach:
+      - logreg
+      - naive_bayes
+    do:
+      cmd: python -m src.evaluate model=${item}
+      deps:
+        - src/evaluate.py
+        - src/utils.py
+        - models/${item}.joblib
+        - data/features/X_test.npz
+        - data/processed/test.csv
+      metrics:
+        - metrics/${item}.json:
+            cache: false
+      plots:
+        - plots/confusion_${item}.png

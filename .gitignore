@@ -1,11 +1,6 @@
 # Data and models are versioned by DVC, never by Git
-/data/processed/
-/data/features/
-/models/
 *.h5
 *.keras
-*.pkl
-*.joblib
 
 # Experiment tracking and Hydra outputs
 /mlruns/
