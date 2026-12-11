@@ -1,130 +1,120 @@
-# Hydra <-> DVC link: Hydra's YAML files in conf/ ARE the DVC params files.
-# Each stage lists the keys/files it reads under `params:`, so changing a value
-# in conf/ reruns only the stages that depend on it.
+# params: the Hydra files or keys each stage reads. conf/mlflow is not listed: it changes no result.
+vars:
+  - conf/paths/default.yaml
+
 stages:
   validate:
-    cmd: python -m src.validate
+    cmd: python src/validate.py
     deps:
+      - ${raw_data}
       - src/validate.py
-      - data/raw/bbc-text.csv
     params:
-      - conf/config.yaml:
-          - data.classes
+      - conf/data/bbc.yaml:
+          - text_column
+          - label_column
+          - labels
     outs:
-      - reports/validation.json:
+      - ${reports_dir}/validation.json:
           cache: false
 
   prepare:
-    cmd: python -m src.prepare
+    cmd: python src/prepare.py
     deps:
+      - ${raw_data}
+      - ${nltk_data}
+      - ${reports_dir}/validation.json
       - src/prepare.py
-      - src/preprocessing.py
-      - data/raw/bbc-text.csv
-      - reports/validation.json
     params:
       - conf/config.yaml:
           - seed
-          - data.test_size
-      - conf/preprocess/base.yaml:
-      - conf/preprocess/lemma.yaml:
+      - conf/data/bbc.yaml:
+          - text_column
+          - label_column
+          - test_size
+          - stratify
+      - conf/preprocessing/default.yaml:
     outs:
-      - data/processed
+      - ${processed_dir}
+    metrics:
+      - ${reports_dir}/data_stats.json:
+          cache: false
 
   features:
-    cmd: python -m src.features
+    cmd: python src/features.py
     deps:
+      - ${processed_dir}
       - src/features.py
-      - data/processed
     params:
       - conf/features/tfidf.yaml:
     outs:
-      - data/features
+      - ${features_dir}
 
   train:
     foreach:
-      - logreg
-      - naive_bayes
+      logreg:
+        input: ${features_dir}
+        code: src/classical.py
+      naive_bayes:
+        input: ${features_dir}
+        code: src/classical.py
+      lstm:
+        input: ${processed_dir}
+        code: src/lstm.py
     do:
-      cmd: python -m src.train model=${item}
+      cmd: >-
+        python src/train.py model=${key}
+        output_dir=${models_dir}/${key}
+        metrics_file=${reports_dir}/train_${key}.json
       deps:
+        - ${processed_dir}/train.csv
+        - ${processed_dir}/test.csv
+        - ${item.input}
+        - ${item.code}
         - src/train.py
-        - src/utils.py
-        - data/features/X_train.npz
-        - data/processed/train.csv
       params:
-        - conf/model/${item}.yaml:
+        - conf/config.yaml:
+            - seed
+        - conf/model/${key}.yaml:
       outs:
-        - models/${item}.joblib
+        - ${models_dir}/${key}
+      metrics:
+        - ${reports_dir}/train_${key}.json:
+            cache: false
 
   evaluate:
-    foreach:
-      - logreg
-      - naive_bayes
-    do:
-      cmd: python -m src.evaluate model=${item}
-      deps:
-        - src/evaluate.py
-        - src/reporting.py
-        - src/tracking.py
-        - src/utils.py
-        - models/${item}.joblib
-        - data/features/X_test.npz
-        - data/processed/test.csv
-      metrics:
-        - metrics/${item}.json:
-            cache: false
-      plots:
-        - plots/confusion_${item}.png
-
-  # BiLSTM: trained and evaluated in one stage (own tokenization, Keras model).
-  # Slow on CPU (~100 min at the original size); cached by DVC once built.
-  lstm:
-    cmd: python -m src.train_lstm model=lstm
+    cmd: python src/evaluate.py
     deps:
-      - src/train_lstm.py
-      - src/reporting.py
-      - src/tracking.py
-      - data/processed/train.csv
-      - data/processed/test.csv
+      - ${raw_data}
+      - ${processed_dir}
+      - ${models_dir}/logreg
+      - ${models_dir}/naive_bayes
+      - ${models_dir}/lstm
+      - src/evaluate.py
+      - src/plots.py
     params:
       - conf/config.yaml:
           - seed
-          - data.classes
-      - conf/model/lstm.yaml:
+      - conf/data/bbc.yaml:
+          - labels
+      - conf/evaluation/default.yaml:
+          - max_error_snippet
+          - wordcloud_max_words
     outs:
-      - models/lstm.keras
-      - models/lstm_tokenizer.joblib
+      - ${reports_dir}/errors.csv
+      - ${reports_dir}/figures
     metrics:
-      - metrics/lstm.json:
+      - ${reports_dir}/metrics.json:
           cache: false
     plots:
-      - plots/confusion_lstm.png
-
-  wordclouds:
-    cmd: python -m src.wordclouds
-    deps:
-      - src/wordclouds.py
-      - data/processed/train.csv
-    params:
-      - conf/config.yaml:
-          - seed
-    outs:
-      - plots/wordcloud_business.png
-      - plots/wordcloud_entertainment.png
-      - plots/wordcloud_politics.png
-      - plots/wordcloud_sport.png
-      - plots/wordcloud_tech.png
+      - ${reports_dir}/predictions_logreg.csv: {template: confusion, x: predicted, y: label}
+      - ${reports_dir}/predictions_naive_bayes.csv: {template: confusion, x: predicted, y: label}
+      - ${reports_dir}/predictions_lstm.csv: {template: confusion, x: predicted, y: label}
 
   gate:
-    cmd: python -m src.gate
+    cmd: python src/gate.py
     deps:
+      - ${reports_dir}/metrics.json
       - src/gate.py
-      - metrics/logreg.json
-      - metrics/naive_bayes.json
-      - metrics/lstm.json
     params:
-      - conf/config.yaml:
-          - gate.min_accuracy
-    outs:
-      - reports/gate.json:
-          cache: false
+      - conf/evaluation/default.yaml:
+          - min_accuracy

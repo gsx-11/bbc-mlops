@@ -1,66 +1,60 @@
-"""MLflow setup (with a local fallback) and Git/DVC provenance tags."""
+import hashlib
+import logging
+import os
+import socket
 import subprocess
 from pathlib import Path
+from urllib.parse import urlparse
 
 import mlflow
-import requests
 import yaml
-from omegaconf import DictConfig, OmegaConf
+
+log = logging.getLogger(__name__)
+
+# dvc.lock and reports/ change during a run, so they are not listed
+SOURCES = ("src", "conf", "dvc.yaml", "data", "pyproject.toml", "uv.lock")
 
 
-def _reachable(uri: str) -> bool:
-    if not uri.startswith("http"):
-        return True
+def git(*args):
     try:
-        return requests.get(uri.rstrip("/") + "/health", timeout=2).ok
-    except requests.RequestException:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return ""
+
+
+def git_patch():
+    return git("diff", "HEAD", "--", *SOURCES)
+
+
+def is_reachable(uri, timeout):
+    url = urlparse(uri)
+    if url.scheme not in ("http", "https"):
+        return True
+    port = url.port or (443 if url.scheme == "https" else 80)
+    try:
+        socket.create_connection((url.hostname, port), timeout).close()
+        return True
+    except OSError:
         return False
 
 
-def setup_mlflow(cfg: DictConfig) -> str:
-    """Use the MLflow server if reachable, else the local file store. Returns the URI used."""
-    uri = cfg.mlflow.tracking_uri
-    if not _reachable(uri):
-        uri = cfg.mlflow.fallback_uri
-        print(f"mlflow: server unreachable, falling back to {uri}")
+def setup(cfg):
+    uri = cfg["tracking_uri"]
+    if not is_reachable(uri, cfg["connect_timeout"]):
+        log.warning("MLflow server %s not reachable, using %s", uri, cfg["fallback_uri"])
+        uri = cfg["fallback_uri"]
     mlflow.set_tracking_uri(uri)
-    mlflow.set_experiment(cfg.mlflow.experiment_name)
+    mlflow.set_experiment(cfg["experiment"])
     return uri
 
 
-def _git(*args: str) -> str:
-    try:
-        out = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
-        return out.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-
-
-def provenance(raw_dvc: str = "data/raw/bbc-text.csv.dvc") -> dict[str, str]:
-    """Tags tying a run to the exact code (Git commit) and input data (DVC md5)."""
-    data_hash = yaml.safe_load(Path(raw_dvc).read_text())["outs"][0]["md5"]
-    # dirty = uncommitted changes to code or config (DVC outputs are expected to change)
-    dirty = bool(_git("status", "--porcelain", "--", "src", "conf", "dvc.yaml"))
+def lineage_tags(raw_data, train_file):
+    pointer = yaml.safe_load(Path(f"{raw_data}.dvc").read_text())
     return {
-        "git_commit": _git("rev-parse", "HEAD"),
-        "git_branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-        "git_dirty": str(dirty).lower(),
-        "data_hash": data_hash,
+        "git_commit": git("rev-parse", "HEAD").strip() or "no-git",
+        "git_dirty": str(bool(git_patch())).lower(),
+        "data_md5": pointer["outs"][0]["md5"],
+        "train_md5": hashlib.md5(Path(train_file).read_bytes()).hexdigest(),
+        "launched_by": "dvc" if os.environ.get("DVC_ROOT") else "hydra",
+        "dvc_exp": os.environ.get("DVC_EXP_NAME", ""),
     }
-
-
-def flatten_cfg(cfg: DictConfig) -> dict[str, str]:
-    """Resolved Hydra config as flat `a.b.c -> value` params (tracking section excluded)."""
-    raw = OmegaConf.to_container(cfg, resolve=True)
-    raw.pop("mlflow", None)
-    flat: dict[str, str] = {}
-
-    def walk(prefix: str, node: object) -> None:
-        if isinstance(node, dict):
-            for key, val in node.items():
-                walk(f"{prefix}.{key}" if prefix else str(key), val)
-        else:
-            flat[prefix] = str(node)
-
-    walk("", raw)
-    return flat

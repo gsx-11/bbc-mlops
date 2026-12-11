@@ -1,34 +1,29 @@
-"""Stage `features`: TF-IDF features fitted on the train split only."""
+import logging
 from pathlib import Path
 
 import hydra
 import joblib
 import pandas as pd
 import scipy.sparse as sp
-from omegaconf import DictConfig
 from sklearn.feature_extraction.text import TfidfVectorizer
+
+log = logging.getLogger(__name__)
 
 
 @hydra.main(version_base=None, config_path="../conf", config_name="config")
-def main(cfg: DictConfig) -> None:
-    proc = Path(cfg.data.processed_dir)
-    train = pd.read_csv(proc / "train.csv", keep_default_na=False)
-    test = pd.read_csv(proc / "test.csv", keep_default_na=False)
+def main(cfg):
+    processed, out = Path(cfg.paths.processed_dir), Path(cfg.paths.features_dir)
+    params = dict(cfg.features)
+    ngrams = params.pop("ngram_min"), params.pop("ngram_max")
+    vectorizer = TfidfVectorizer(ngram_range=ngrams, **params)
+    x_train = vectorizer.fit_transform(pd.read_csv(processed / "train.csv")["text"])
+    x_test = vectorizer.transform(pd.read_csv(processed / "test.csv")["text"])
 
-    vectorizer = TfidfVectorizer(
-        ngram_range=tuple(cfg.features.ngram_range),
-        sublinear_tf=cfg.features.sublinear_tf,
-        norm=cfg.features.norm,
-    )
-    x_train = vectorizer.fit_transform(train["clean"])
-    x_test = vectorizer.transform(test["clean"])
-
-    out = Path(cfg.data.features_dir)
     out.mkdir(parents=True, exist_ok=True)
-    sp.save_npz(out / "X_train.npz", x_train)
-    sp.save_npz(out / "X_test.npz", x_test)
+    sp.save_npz(out / "train.npz", x_train)
+    sp.save_npz(out / "test.npz", x_test)
     joblib.dump(vectorizer, out / "vectorizer.joblib")
-    print(f"features: train {x_train.shape}, test {x_test.shape}")
+    log.info("TF-IDF: train %s, test %s", x_train.shape, x_test.shape)
 
 
 if __name__ == "__main__":

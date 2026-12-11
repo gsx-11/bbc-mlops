@@ -1,0 +1,5 @@
+/errors.csv
+/figures
+/predictions_logreg.csv
+/predictions_naive_bayes.csv
+/predictions_lstm.csv
