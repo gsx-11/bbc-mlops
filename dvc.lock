@@ -17,8 +17,8 @@ stages:
       size: 1115
     - path: src/preprocessing.py
       hash: md5
-      md5: 97e127262953ac8d4448798aa7f3cd0c
-      size: 1262
+      md5: 6fecfe587340228ed09908613301dd1e
+      size: 2195
     params:
       conf/config.yaml:
         data.test_size: 0.25
@@ -171,8 +171,12 @@ stages:
       size: 11446848
     - path: src/evaluate.py
       hash: md5
-      md5: 18a34f8f6c9591054a548b57174692e3
-      size: 2433
+      md5: 2418ee437df1992b1de52e1e04a0efcb
+      size: 899
+    - path: src/reporting.py
+      hash: md5
+      md5: 7c19dfb6ed76dbd91ac9309d729f9ae0
+      size: 2200
     - path: src/tracking.py
       hash: md5
       md5: d6c85bce519e275900d43653ffa3a27b
@@ -207,8 +211,12 @@ stages:
       size: 22892608
     - path: src/evaluate.py
       hash: md5
-      md5: 18a34f8f6c9591054a548b57174692e3
-      size: 2433
+      md5: 2418ee437df1992b1de52e1e04a0efcb
+      size: 899
+    - path: src/reporting.py
+      hash: md5
+      md5: 7c19dfb6ed76dbd91ac9309d729f9ae0
+      size: 2200
     - path: src/tracking.py
       hash: md5
       md5: d6c85bce519e275900d43653ffa3a27b
