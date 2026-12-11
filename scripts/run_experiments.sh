@@ -4,7 +4,9 @@
 # The workspace is reset after every experiment so they stay independent.
 set -euo pipefail
 
-reset() { git checkout -q -- conf dvc.lock metrics; dvc checkout -q; }
+# The LSTM stage is deliberately excluded (slow; run it separately with `dvc repro lstm`).
+STAGES="validate prepare features train@logreg train@naive_bayes evaluate@logreg evaluate@naive_bayes wordclouds"
+reset() { git checkout -q -- conf dvc.lock metrics; dvc checkout -q $STAGES; }
 run() { local name=$1; shift; dvc exp run -n "$name" "$@"; reset; }
 
 # Hyperparameters
@@ -25,4 +27,4 @@ dvc checkout -q data/raw/bbc-text.csv.dvc
 run "data-v1-logreg" evaluate@logreg
 run "data-v1-nb" evaluate@naive_bayes
 git checkout -q HEAD -- data/raw/bbc-text.csv.dvc
-dvc checkout -q
+dvc checkout -q data/raw/bbc-text.csv.dvc $STAGES
