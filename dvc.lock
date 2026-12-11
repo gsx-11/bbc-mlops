@@ -7,6 +7,10 @@ stages:
       hash: md5
       md5: ebef0b9ab8d41ef44a02487cb5d82418
       size: 4832193
+    - path: reports/validation.json
+      hash: md5
+      md5: ee4e485bd62c8319cd7d3bb8fbbbb53b
+      size: 79
     - path: src/prepare.py
       hash: md5
       md5: d0842fed17d0f5baf40468e3c92a9798
@@ -222,3 +226,85 @@ stages:
       hash: md5
       md5: d6cb3a051d7fb2427891e1f1d8cc90a7
       size: 38626
+  validate:
+    cmd: python -m src.validate
+    deps:
+    - path: data/raw/bbc-text.csv
+      hash: md5
+      md5: ebef0b9ab8d41ef44a02487cb5d82418
+      size: 4832193
+    - path: src/validate.py
+      hash: md5
+      md5: df396e4a716829ea2bfcf1ab806faa89
+      size: 1758
+    params:
+      conf/config.yaml:
+        data.classes:
+        - business
+        - entertainment
+        - politics
+        - sport
+        - tech
+    outs:
+    - path: reports/validation.json
+      hash: md5
+      md5: ee4e485bd62c8319cd7d3bb8fbbbb53b
+      size: 79
+  wordclouds:
+    cmd: python -m src.wordclouds
+    deps:
+    - path: data/processed/train.csv
+      hash: md5
+      md5: 564bb2d1b013aa28d7ba2ef6719cf4f4
+      size: 2532503
+    - path: src/wordclouds.py
+      hash: md5
+      md5: acd3ca6cd282b9e3c6402c70ea92b36f
+      size: 855
+    params:
+      conf/config.yaml:
+        seed: 42
+    outs:
+    - path: plots/wordcloud_business.png
+      hash: md5
+      md5: 7423fac189c74e659f003241e6ee0416
+      size: 201486
+    - path: plots/wordcloud_entertainment.png
+      hash: md5
+      md5: 9dd4549f85e3f3323bfeb5a244461543
+      size: 192380
+    - path: plots/wordcloud_politics.png
+      hash: md5
+      md5: 64da15b30b5180e2dad510ddf19fe24b
+      size: 180420
+    - path: plots/wordcloud_sport.png
+      hash: md5
+      md5: 2beb23d17154b5c52b474501027b6660
+      size: 194604
+    - path: plots/wordcloud_tech.png
+      hash: md5
+      md5: c99a50074849a06d11402c0d45c4aed4
+      size: 195933
+  gate:
+    cmd: python -m src.gate
+    deps:
+    - path: metrics/logreg.json
+      hash: md5
+      md5: 10dae82df2b79adb5dc1e912bf48f8ca
+      size: 69
+    - path: metrics/naive_bayes.json
+      hash: md5
+      md5: 5d2ac9140c0da9662ba7049426ad3d53
+      size: 69
+    - path: src/gate.py
+      hash: md5
+      md5: cb3a57ab232a4876750cdfd2a20b05ed
+      size: 1043
+    params:
+      conf/config.yaml:
+        gate.min_accuracy: 0.93
+    outs:
+    - path: reports/gate.json
+      hash: md5
+      md5: 5d4246535f46e786882114f92020b35b
+      size: 198

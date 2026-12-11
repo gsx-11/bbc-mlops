@@ -2,12 +2,25 @@
 # Each stage lists the keys/files it reads under `params:`, so changing a value
 # in conf/ reruns only the stages that depend on it.
 stages:
+  validate:
+    cmd: python -m src.validate
+    deps:
+      - src/validate.py
+      - data/raw/bbc-text.csv
+    params:
+      - conf/config.yaml:
+          - data.classes
+    outs:
+      - reports/validation.json:
+          cache: false
+
   prepare:
     cmd: python -m src.prepare
     deps:
       - src/prepare.py
       - src/preprocessing.py
       - data/raw/bbc-text.csv
+      - reports/validation.json
     params:
       - conf/config.yaml:
           - seed
@@ -61,3 +74,31 @@ stages:
             cache: false
       plots:
         - plots/confusion_${item}.png
+
+  wordclouds:
+    cmd: python -m src.wordclouds
+    deps:
+      - src/wordclouds.py
+      - data/processed/train.csv
+    params:
+      - conf/config.yaml:
+          - seed
+    outs:
+      - plots/wordcloud_business.png
+      - plots/wordcloud_entertainment.png
+      - plots/wordcloud_politics.png
+      - plots/wordcloud_sport.png
+      - plots/wordcloud_tech.png
+
+  gate:
+    cmd: python -m src.gate
+    deps:
+      - src/gate.py
+      - metrics/logreg.json
+      - metrics/naive_bayes.json
+    params:
+      - conf/config.yaml:
+          - gate.min_accuracy
+    outs:
+      - reports/gate.json:
+          cache: false

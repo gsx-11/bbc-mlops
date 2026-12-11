@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "best_model": "logreg",
+  "best_accuracy": 0.981203007518797,
+  "threshold": 0.93,
+  "accuracies": {
+    "logreg": 0.981203007518797,
+    "naive_bayes": 0.943609022556391
+  }
+}

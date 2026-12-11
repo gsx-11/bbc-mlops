@@ -11,6 +11,13 @@ data:
   processed_dir: data/processed
   features_dir: data/features
   test_size: 0.25
+  classes: [business, entertainment, politics, sport, tech]
+
+# Quality gate: the pipeline fails if the best test accuracy is below this value.
+# 0.93 = the weakest reasonable baseline (Naive Bayes, ~0.94 on data v2) minus a margin,
+# so a broken preprocessing/training change is caught without flagging normal variation.
+gate:
+  min_accuracy: 0.93
 
 paths:
   models_dir: models
