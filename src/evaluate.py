@@ -18,6 +18,10 @@ from sklearn.metrics import (  # noqa: E402
     f1_score,
 )
 
+import mlflow  # noqa: E402
+from hydra.core.hydra_config import HydraConfig  # noqa: E402
+
+from src.tracking import flatten_cfg, provenance, setup_mlflow  # noqa: E402
 from src.utils import model_name  # noqa: E402
 
 
@@ -45,7 +49,18 @@ def main(cfg: DictConfig) -> None:
     ConfusionMatrixDisplay.from_predictions(y_test, y_pred, ax=ax, xticks_rotation=45)
     ax.set_title(f"Confusion matrix - {name}")
     fig.tight_layout()
-    fig.savefig(plots_dir / f"confusion_{name}.png", dpi=120)
+    plot_path = plots_dir / f"confusion_{name}.png"
+    fig.savefig(plot_path, dpi=120)
+
+    uri = setup_mlflow(cfg)
+    with mlflow.start_run(run_name=name) as run:
+        mlflow.set_tags({"model": name, **provenance()})
+        mlflow.log_params(flatten_cfg(cfg))
+        mlflow.log_metrics(metrics)
+        mlflow.log_artifact(str(plot_path))
+        mlflow.log_artifacts(str(Path(HydraConfig.get().runtime.output_dir) / ".hydra"), "hydra")
+        mlflow.sklearn.log_model(model, name="model")
+        print(f"mlflow: run {run.info.run_id} logged to {uri}")
 
     print(classification_report(y_test, y_pred))
     print(f"evaluate: {name} {metrics}")

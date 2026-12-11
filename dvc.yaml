@@ -51,6 +51,7 @@ stages:
       cmd: python -m src.evaluate model=${item}
       deps:
         - src/evaluate.py
+        - src/tracking.py
         - src/utils.py
         - models/${item}.joblib
         - data/features/X_test.npz

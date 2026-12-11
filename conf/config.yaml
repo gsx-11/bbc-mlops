@@ -18,6 +18,6 @@ paths:
   plots_dir: plots
 
 mlflow:
-  tracking_uri: http://localhost:5000
-  fallback_uri: file:./mlruns
+  tracking_uri: ${oc.env:MLFLOW_TRACKING_URI,http://localhost:5000}
+  fallback_uri: sqlite:///mlflow.db
   experiment_name: bbc-classification
