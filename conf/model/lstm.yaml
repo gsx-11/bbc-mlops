@@ -10,3 +10,5 @@ dropout: 0.5
 epochs: 25
 batch_size: 50
 early_stopping_patience: 10
+# Held out from the TRAIN split for early stopping (the original used the test set, a leak)
+val_split: 0.1

@@ -64,6 +64,7 @@ stages:
       cmd: python -m src.evaluate model=${item}
       deps:
         - src/evaluate.py
+        - src/reporting.py
         - src/tracking.py
         - src/utils.py
         - models/${item}.joblib
@@ -74,6 +75,30 @@ stages:
             cache: false
       plots:
         - plots/confusion_${item}.png
+
+  # BiLSTM: trained and evaluated in one stage (own tokenization, Keras model).
+  # Slow on CPU (~100 min at the original size); cached by DVC once built.
+  lstm:
+    cmd: python -m src.train_lstm model=lstm
+    deps:
+      - src/train_lstm.py
+      - src/reporting.py
+      - src/tracking.py
+      - data/processed/train.csv
+      - data/processed/test.csv
+    params:
+      - conf/config.yaml:
+          - seed
+          - data.classes
+      - conf/model/lstm.yaml:
+    outs:
+      - models/lstm.keras
+      - models/lstm_tokenizer.joblib
+    metrics:
+      - metrics/lstm.json:
+          cache: false
+    plots:
+      - plots/confusion_lstm.png
 
   wordclouds:
     cmd: python -m src.wordclouds
@@ -96,6 +121,7 @@ stages:
       - src/gate.py
       - metrics/logreg.json
       - metrics/naive_bayes.json
+      - metrics/lstm.json
     params:
       - conf/config.yaml:
           - gate.min_accuracy
