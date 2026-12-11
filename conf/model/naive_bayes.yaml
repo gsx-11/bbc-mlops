@@ -1,0 +1,2 @@
+_target_: sklearn.naive_bayes.MultinomialNB
+alpha: 1.0

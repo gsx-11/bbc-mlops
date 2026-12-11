@@ -1,0 +1,23 @@
+defaults:
+  - preprocess: lemma
+  - features: tfidf
+  - model: logreg
+  - _self_
+
+seed: 42
+
+data:
+  raw_path: data/raw/bbc-text.csv
+  processed_dir: data/processed
+  features_dir: data/features
+  test_size: 0.25
+
+paths:
+  models_dir: models
+  metrics_dir: metrics
+  plots_dir: plots
+
+mlflow:
+  tracking_uri: http://localhost:5000
+  fallback_uri: file:./mlruns
+  experiment_name: bbc-classification
