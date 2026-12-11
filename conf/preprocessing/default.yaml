@@ -1,0 +1,8 @@
+lowercase: true
+letters_only: true
+min_token_length: 2
+remove_stopwords: true
+# NLTK stop words to keep, list from the original scripts
+keep_words: [my, can, "no", why, through, herself, she, he, himself, you, myself,
+             not, here, some, do, does, did, will, should]
+normalization: lemma       # none | lemma | stem

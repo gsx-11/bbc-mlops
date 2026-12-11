@@ -1,30 +1,19 @@
 defaults:
-  - preprocess: lemma
+  - paths: default
+  - data: bbc
+  - preprocessing: default
   - features: tfidf
   - model: logreg
+  - evaluation: default
+  - mlflow: default
   - _self_
 
 seed: 42
 
-data:
-  raw_path: data/raw/bbc-text.csv
-  processed_dir: data/processed
-  features_dir: data/features
-  test_size: 0.25
-  classes: [business, entertainment, politics, sport, tech]
+# overridden in dvc.yaml
+output_dir: ${hydra:runtime.output_dir}
+metrics_file: ${output_dir}/metrics.json
 
-# Quality gate: the pipeline fails if the best test accuracy is below this value.
-# 0.93 = the weakest reasonable baseline (Naive Bayes, ~0.94 on data v2) minus a margin,
-# so a broken preprocessing/training change is caught without flagging normal variation.
-gate:
-  min_accuracy: 0.93
-
-paths:
-  models_dir: models
-  metrics_dir: metrics
-  plots_dir: plots
-
-mlflow:
-  tracking_uri: ${oc.env:MLFLOW_TRACKING_URI,http://localhost:5000}
-  fallback_uri: sqlite:///mlflow.db
-  experiment_name: bbc-classification
+hydra:
+  job:
+    chdir: false

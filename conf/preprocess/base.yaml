@@ -1,7 +1,0 @@
-method: lemma
-min_token_len: 2
-# English stop words that are kept (negations, pronouns...), as in the original scripts
-keep_stopwords: [my, "haven't", "aren't", can, no, why, through, herself, she, he, himself, you,
-  "you're", myself, not, here, some, do, does, did, will, "don't", "doesn't", "didn't", "won't",
-  should, "should've", "couldn't", "mightn't", "mustn't", "shouldn't", "hadn't", "wasn't",
-  "wouldn't"]

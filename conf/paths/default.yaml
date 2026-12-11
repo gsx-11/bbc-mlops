@@ -1,0 +1,7 @@
+# also read by dvc.yaml
+raw_data: data/raw/bbc-text.csv
+nltk_data: data/external/nltk_data
+processed_dir: data/processed
+features_dir: data/features
+models_dir: models
+reports_dir: reports
