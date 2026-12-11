@@ -1,0 +1,33 @@
+# Data and models are versioned by DVC, never by Git
+/data/
+/models/
+*.h5
+*.keras
+*.pkl
+*.joblib
+
+# Experiment tracking and Hydra outputs
+/mlruns/
+/mlartifacts/
+mlflow.db
+/outputs/
+/multirun/
+
+# DVC local config (holds the remote path)
+/.dvc/config.local
+/.dvc/tmp/
+/.dvc/cache/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+.~lock.*

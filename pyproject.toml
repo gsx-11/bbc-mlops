@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bbc-mlops"
+version = "0.1.0"
+description = "MLOps chain for BBC news document classification (Git, Hydra, DVC, MLflow, Pandera)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "nltk",
+    "textblob",
+    "wordcloud",
+    "matplotlib",
+    "seaborn",
+    "joblib",
+    "pyyaml",
+    "tensorflow",
+    "hydra-core",
+    "omegaconf",
+    "mlflow",
+    "dvc",
+    "pandera",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
