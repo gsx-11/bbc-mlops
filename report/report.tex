@@ -1,0 +1,357 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,amsmath}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx,booktabs,tabularx,float,xcolor,listings,tikz,caption}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,frame=single,
+  rulecolor=\color{black!25},backgroundcolor=\color{black!3},breaklines=true,showstringspaces=false}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\title{An MLOps chain for BBC news classification\\[4pt]\large Git, Hydra, DVC and MLflow}
+\author{Chau Nguyen\\USTH, ICT Master 2}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\section{Description of the project}
+
+The task is to assign a BBC article to one of five topics. The starting point is two scripts that ran on a
+colleague's laptop, and the goal is a chain that anyone can rebuild and trace.
+
+The file has 2\,225 articles: sport 511, business 510, politics 417, tech 401, entertainment 386. The median length
+is 341 words. No value is missing, but 99 articles are exact copies of another one, 54 of them in tech.
+
+I found four problems in the original scripts:
+\begin{itemize}\setlength\itemsep{0pt}
+\item \code{Main\_DL.py} maps \code{'Sport'} and \code{'Tech'}, but the file contains \code{sport} and \code{tech}. Every
+label ends up missing, so this version cannot have produced the reference score.
+\item It also builds its vocabulary on all the articles and uses the test set for early stopping.
+\item \code{Main\_ML.py} computes two cleaned columns and never uses them.
+\item Neither script checks for duplicates, so some test articles are also in the training set.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\resizebox{.92\textwidth}{!}{%
+\begin{tikzpicture}[font=\small,>={Stealth[length=2mm]},
+ st/.style={draw,rounded corners=2pt,fill=blue!8,minimum height=8mm,minimum width=20mm,align=center},
+ box/.style={draw,rounded corners=2pt,align=center,minimum height=11mm}]
+\node[st] (raw) {raw data\\(\code{.dvc})};
+\node[st,right=6mm of raw] (val) {validate};
+\node[st,right=6mm of val] (prep) {prepare};
+\node[st,right=6mm of prep] (feat) {features};
+\node[st,right=14mm of feat,minimum width=36mm] (nb) {train@naive\_bayes};
+\node[st,above=4mm of nb,minimum width=36mm] (lr) {train@logreg};
+\node[st,below=4mm of nb,minimum width=36mm] (ls) {train@lstm};
+\node[st,right=12mm of nb] (ev) {evaluate};
+\node[st,right=7mm of ev] (gate) {gate};
+\draw[->] (raw)--(val); \draw[->] (val)--(prep); \draw[->] (ev)--(gate); \draw[->] (prep)--(feat);
+\draw[->] (feat.east)--(lr.west); \draw[->] (feat)--(nb);
+\draw[->] (prep.south) |- (ls.west);
+\draw[->] (lr.east)--(ev); \draw[->] (nb)--(ev); \draw[->] (ls.east)--(ev);
+\node[draw,dashed,rounded corners,inner sep=5mm,fit=(raw)(lr)(ls)(gate)] (pipe) {};
+\node[anchor=north west,font=\footnotesize\itshape] at (pipe.north west) {DVC pipeline (dvc.yaml, dvc.lock)};
+\node[box,fill=orange!12,above=8mm of pipe,minimum width=110mm] (hy)
+ {\textbf{Hydra} \code{conf/}: seed, split, cleaning, TF-IDF, one file per model};
+\draw[->] (hy)--node[right,font=\footnotesize]{parameters}(pipe);
+\node[box,fill=green!10,below=9mm of pipe.south west,anchor=north west,minimum width=64mm] (rem)
+ {\textbf{DVC remote} (local folder)\\data, features, models, by hash};
+\node[box,fill=purple!8,below=9mm of pipe.south east,anchor=north east,minimum width=64mm] (ml)
+ {\textbf{MLflow}\\parameters, metrics, figures, models, tags};
+\draw[<->] (rem.north)--node[right,font=\footnotesize]{push, pull}(rem.north|-pipe.south);
+\draw[<-] (ml.north)--node[right,font=\footnotesize]{one run per training}(ml.north|-pipe.south);
+\node[box,fill=black!6,minimum width=150mm,below=30mm of pipe.south] (git)
+ {\textbf{Git}: code, \code{conf/}, \code{dvc.yaml}, \code{dvc.lock}, \code{.dvc} pointers};
+\draw[->,dashed] (ml.south)--node[right,font=\footnotesize]{tag \code{git\_commit}}(ml.south|-git.north);
+\draw[->,dashed] (rem.south|-git.north)--node[right,font=\footnotesize]{hashes}(rem.south);
+\end{tikzpicture}}
+\caption{The chain. The LSTM reads the cleaned texts, not the TF-IDF matrix.}
+\end{figure}
+
+\section{The tools and why they are needed}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}\toprule
+Tool & Role here & Problem it removes\\\midrule
+Git & Versions the code, the configuration and the data pointers & Not knowing which script gave a result\\
+Hydra & Builds the configuration from \code{conf/}, command-line overrides, sweeps & Values edited by hand in the code\\
+DVC & Stores data and models by hash, runs the stages whose inputs changed & Files too big for Git, steps run in the
+wrong order\\
+MLflow & Records parameters, metrics, figures and model of each run & Results lost in a terminal\\
+Pandera & Checks the raw data before training & Bad rows found after training, or never\\\bottomrule
+\end{tabularx}
+\end{table}
+
+DVC needs Git: a hash has no history of its own. MLflow needs both, otherwise it shows a score without the code and data
+behind it. The tools overlap in three places:
+\begin{itemize}\setlength\itemsep{0pt}
+\item Parameters. DVC usually reads \code{params.yaml} and Hydra reads \code{conf/}. I kept only \code{conf/}, and DVC reads
+the same files.
+\item Experiments. \code{dvc exp} and MLflow both compare runs. I used Hydra sweeps and MLflow to tune one model, and
+\code{dvc exp} for changes in the cleaning, where all the later stages must be rebuilt.
+\item Models. DVC keeps the model of a commit, MLflow keeps the model of every run. Both store the same file, so the
+hashes can be compared.
+\end{itemize}
+
+\section{Data and preprocessing}
+
+The text is lower-cased and reduced to words made of letters. Stop words and one-letter words are removed, and the rest is
+lemmatised with WordNet. The original scripts kept some stop words (negations, modals, pronouns), and I kept the same list.
+An article has 229 tokens on average after cleaning. The original scripts downloaded the NLTK word lists at each run. They
+are now tracked with DVC, because a new release could change the features.
+
+The test set is 25\,\% of the articles, stratified, with seed 42. Both vocabularies are built on the training set only.
+
+There are three versions, one Git tag each. \code{data-v1} is the original file. \code{data-v2} removes 99 exact copies (2\,126
+rows). \code{data-v3} also ignores spacing and punctuation, which finds 4 more (2\,122 rows). No pair of copies had different
+labels. With version 1, 40 of the 557 test articles (7.2\,\%) are also in the training set. With version 3 there are none, so
+the results below use it.
+
+Pandera checks the raw file first: no missing value, no empty text, and only the five labels. I changed one label to
+\code{astrology} and emptied one text. \code{validate} failed, listed both rows in \code{reports/validation.json}, and no
+other stage ran.
+
+To change version, Git restores the pointer and DVC restores the file. In a new clone without cache:
+\begin{lstlisting}
+$ git checkout data-v1 && dvc pull       $ md5sum data/raw/bbc-text.csv
+f9fbdf2d83a17f0e09ddc33c56816ed1         (2225 rows)
+$ git checkout data-v2 && dvc pull       $ md5sum data/raw/bbc-text.csv
+ebef0b9ab8d41ef44a02487cb5d82418         (2126 rows)
+$ git checkout data-v3 && dvc pull       $ md5sum data/raw/bbc-text.csv
+53f539aa96c05399661fcc34b8ceff56         (2122 rows)
+\end{lstlisting}
+\code{dvc checkout} is enough once a version is in the local cache. It is empty after a clone, so \code{dvc pull} is needed
+the first time. The models are versioned the same way: \code{models-v1} is the first pipeline with default hyperparameters,
+\code{models-v2} has the tuned models and the LSTM.
+
+\section{The pipeline}
+
+\code{validate} checks the raw data, \code{prepare} cleans and splits, \code{features} computes TF-IDF, \code{train} runs once per model with \code{foreach}, and
+\code{evaluate} writes the metrics, confusion matrices, word clouds and list of errors. \code{gate} fails if
+the best accuracy is under 0.93, just below the untuned Naive Bayes. This is the output of \code{dvc dag},
+redrawn to fit the page:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize,columns=fixed]
+      data/raw/bbc-text.csv.dvc     data/external/nltk_data.dvc
+                  |                        /
+               validate                   /
+                     \                    /
+                      +----- prepare -----+-----------------+
+                                |                           |
+                            features                        |
+                           /        \                       |
+              train@logreg      train@naive_bayes      train@lstm
+                           \        |                 /
+                            +--- evaluate -----------+
+                                    |
+                                  gate
+      (not drawn: raw data -> prepare, evaluate; prepare -> train, evaluate)
+\end{lstlisting}
+
+Hydra and DVC share the files in \code{conf/}:
+\begin{itemize}\setlength\itemsep{0pt}
+\item Each stage lists under \code{params} the Hydra files or keys it reads. DVC stores their values in \code{dvc.lock},
+so editing a comment triggers nothing.
+\item The \code{foreach} key is the Hydra option. \code{train@lstm} runs \code{train.py model=lstm} and depends on
+\code{conf/model/lstm.yaml} only.
+\item \code{dvc.yaml} takes its paths from \code{conf/paths/default.yaml}.
+\end{itemize}
+\begin{lstlisting}
+train:
+  foreach:
+    lstm: {input: ${processed_dir}, code: src/lstm.py}     # and logreg, naive_bayes
+  do:
+    cmd: python src/train.py model=${key} output_dir=${models_dir}/${key} ...
+    params:
+      - conf/config.yaml: [seed]
+      - conf/model/${key}.yaml:
+\end{lstlisting}
+\code{dvc exp run -S 'conf/model/logreg.yaml:C=5'} edits the Hydra file itself, so both tools see the same value. The
+MLflow settings are not listed, since a new server address should not retrain the models. The weak point is that
+\code{params} is written by hand: if a stage reads a new key that is not listed, DVC will not rerun it.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lcccccccc@{}}\toprule
+Change & validate & prepare & features & logreg & nb & lstm & evaluate & gate\\\midrule
+none & -- & -- & -- & -- & -- & -- & -- & --\\
+\code{model/naive\_bayes: alpha} & -- & -- & -- & -- & run & -- & run & run\\
+\code{features/tfidf: min\_df} & -- & -- & run & run & run & -- & run & run\\
+\code{mlflow: experiment} & -- & -- & -- & -- & -- & -- & -- & --\\
+\code{evaluation: min\_accuracy} & -- & -- & -- & -- & -- & -- & -- & run\\\bottomrule
+\end{tabular}
+\caption{Stages run by \code{dvc repro} after one change.}
+\end{table}
+
+After \code{dvc repro -f}, the hashes of the data, the features and the three models do not change. For the LSTM this needs
+a fixed seed, deterministic operations, a fixed number of threads and the CPU. Training it takes about one minute.
+
+I did not run BERT. It needs a GPU, which would break the exact rebuild on CPU. Its score in the brief (99.60\,\%) is only
+quoted.
+
+\section{Experiment tracking and hyperparameter optimisation}
+
+Each training creates one MLflow run with its parameters, accuracy, macro F1, figures, predictions and model. If the server
+does not answer within two seconds, the run goes to a local SQLite file. I tested this with a wrong port.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.55\textwidth]{mlflow_runs.png}
+\caption{Runs in the MLflow interface.}
+\end{figure}
+
+I chose the hyperparameters on a selection score that does not use the test set: macro F1 in 5-fold cross-validation for the
+classical models, and on 15\,\% of the training set for the LSTM.
+
+\begin{table}[H]\centering\small
+\begin{tabular}[t]{@{}lcc@{}}\toprule
+Logistic Regression & Selection & Test acc.\\\midrule
+$C=0.5$ & 0.9402 & 96.42\\ $C=2$ & 0.9701 & 97.55\\ $\mathbf{C=10}$ & \textbf{0.9743} & 97.55\\
+$C=50$ & 0.9743 & 97.93\\\midrule
+LSTM (units, dropout) & & \\\midrule
+\textbf{64, 0.3} & \textbf{0.9788} & 96.99\\ 64, 0.5 & 0.9729 & 96.05\\ 128, 0.3 & 0.9505 & 95.86\\
+128, 0.5 & 0.9419 & 93.97\\\bottomrule
+\end{tabular}\hspace{1cm}
+\begin{tabular}[t]{@{}lcc@{}}\toprule
+Naive Bayes & Selection & Test acc.\\\midrule
+$\alpha=0.001$ & 0.9721 & 97.93\\ $\alpha=0.003$ & 0.9741 & 98.12\\ $\boldsymbol{\alpha=0.01}$ &
+\textbf{0.9766} & 97.74\\ $\alpha=0.03$ & 0.9741 & 97.74\\ $\alpha=0.1$ & 0.9714 & 96.42\\ $\alpha=0.3$ &
+0.9632 & 95.86\\ $\alpha=1$ & 0.9226 & 94.35\\\bottomrule
+\end{tabular}
+\caption{Sweeps on data v3, test accuracy in \%. The chosen values are in bold.}
+\end{table}
+
+The first Naive Bayes grid had its best value at the edge ($\alpha=0.01$), so I added smaller values. $\alpha=0.003$ is
+better on the test set, but choosing it for that reason would be tuning on the test set. For Logistic Regression, $C=10$ and
+$C=50$ are equal to four digits and I kept the stronger regularisation. Naive Bayes is sensitive to $\alpha$ because there are
+276\,177 features and most never appear in a given class. With $\alpha=1$ those unseen words weigh too much.
+
+I compared the preprocessing choices with \code{dvc exp run -S}:
+
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{dvc_exp_show.png}
+\caption{\code{dvc exp show}, some columns hidden.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Selection score & Logistic Regression & Naive Bayes & LSTM\\\midrule
+Lemmas, no stop words (kept) & 0.9743 & 0.9766 & 0.9788\\
+Stems, no stop words & 0.9715 & 0.9752 & 0.9737\\
+Raw words, no stop words & 0.9735 & 0.9751 & 0.9902\\
+Lemmas, stop words kept & 0.9739 & 0.9733 & 0.9657\\\bottomrule
+\end{tabular}
+\caption{Effect of the preprocessing.}
+\end{table}
+
+The differences are small. Lemmas give the best score for both classical models. The LSTM prefers raw words, but its
+validation split has only 239 articles, so one article is worth 0.4 point.
+
+Each run has the tags \code{git\_commit}, \code{git\_dirty}, \code{data\_md5} (read from the \code{.dvc} file) and
+\code{train\_md5}. If the sources are not committed, \code{git\_dirty} is true and the diff is saved with the run.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.58\textwidth]{mlflow_run.png}
+\caption{Run \code{e24832c7} (Naive Bayes) and its tags.}
+\end{figure}
+
+I rebuilt this run in another clone from its tags:
+\begin{lstlisting}
+$ git checkout 1d681cd                         # tag git_commit
+$ grep md5: data/raw/bbc-text.csv.dvc          # 53f539aa...  = tag data_md5
+$ dvc pull data/raw/bbc-text.csv.dvc data/external/nltk_data.dvc
+$ dvc repro -f -s validate prepare features train@naive_bayes
+  accuracy 0.9774, f1_macro 0.9764
+$ md5sum data/processed/train.csv              # c06920b2...  = tag train_md5
+$ md5sum models/naive_bayes/model.joblib       # 5869feb6...  = model stored in MLflow
+\end{lstlisting}
+
+\section{Exploitation of the results}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lccccc@{}}\toprule
+Model (data v3) & Accuracy & 95\,\% interval & Macro F1 & Errors / 531 & Reference\\\midrule
+Naive Bayes & 97.74 & 96.1 -- 98.7 & 0.976 & 12 & 94.97\\
+Logistic Regression & 97.55 & 95.9 -- 98.6 & 0.975 & 13 & 96.58\\
+LSTM & 96.99 & 95.2 -- 98.1 & 0.970 & 16 & 99.22\\\bottomrule
+\end{tabular}
+\caption{Final models, accuracies in \%, Wilson intervals.}
+\end{table}
+
+The ranking is not significant. Naive Bayes and Logistic Regression differ by one article. Exact sign tests give $p=1.0$ for
+Naive Bayes against Logistic Regression and $p=0.45$ against the LSTM. With three seeds, the LSTM alone moves between 95.3
+and 97.0\,\%. I would deploy Naive Bayes, which is the simplest and trains in seconds.
+
+The classical models are above their references, but on a different split and cleaner data, so this is only indicative. The
+LSTM is below. The reference script picks its best epoch on the test set, and my network is smaller. With about 1\,350
+training articles and no pre-trained embeddings, it does no better than word counts.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Accuracy (\%) & v1, all test articles & v1, unseen articles only & v3\\\midrule
+Logistic Regression & 97.13 & 96.91 & 97.55\\ Naive Bayes & 96.23 & 95.94 & 94.35\\
+LSTM & 96.41 & 96.13 & 95.86\\\bottomrule
+\end{tabular}
+\caption{Data v1 and v3, with the initial hyperparameters.}
+\end{table}
+The first two columns use the same models. The 40 duplicated articles raise each score by 0.2 to 0.3 point. Version 3 has a
+different split, so the third column cannot be compared directly.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.32\textwidth]{confusion_naive_bayes.png}\hfill
+\includegraphics[width=.32\textwidth]{confusion_logreg.png}\hfill
+\includegraphics[width=.32\textwidth]{confusion_lstm.png}
+\caption{Confusion matrices on the test set (data v3).}
+\end{figure}
+
+Sport is almost perfect. Most errors involve business, which shares topics with politics (budget, taxes) and tech (companies,
+products). At least one model is wrong on 24 articles, and all three are wrong on 4:
+\begin{itemize}\setlength\itemsep{0pt}
+\item business read as tech: card fraud moving to internet payments;
+\item business read as politics: Gordon Brown's golden rule on the budget;
+\item entertainment read as business or tech: the crisis of the German music market;
+\item entertainment read as politics or business: Uganda bans a play.
+\end{itemize}
+These articles fit two topics, and the dataset allows one label. For Logistic Regression the mean confidence is 0.89 when
+right and 0.46 when wrong, so a threshold could send doubtful articles to a person. The LSTM is confident even when wrong
+(0.86).
+
+\begin{figure}[H]\centering
+\includegraphics[width=.9\textwidth]{wordclouds.png}
+\caption{Most frequent words per class in the training set, after cleaning.}
+\end{figure}
+``Said'' and ``will'' are frequent in almost every class and could join the stop words. The letter ``u'' comes from ``us'':
+the lemmatiser takes the final \emph{s} for a plural.
+
+Limits of the chain:
+\begin{itemize}\setlength\itemsep{0pt}
+\item The cross-validation uses a TF-IDF vocabulary fitted on the whole training set, so its scores may be slightly high.
+\item One test split of 531 articles is too small to separate the models.
+\item I checked the exact rebuild on one machine only.
+\item The branches were merged locally, without a pull request.
+\end{itemize}
+
+\section{Critical review}
+
+What would break in production:
+\begin{itemize}\setlength\itemsep{0pt}
+\item The vocabulary ages. Names such as Blair or Howard identify politics only for that period, and nothing in the chain
+would detect the drop in accuracy.
+\item Pandera checks the training file only. Nothing checks the texts sent to a deployed model.
+\item If someone forgets \code{dvc push}, nobody else can restore that commit.
+\item The DVC remote is one folder on one machine, and MLflow is a local database without access control.
+\item The cleaning is not in the saved model. A caller who skips it gets worse predictions without any error.
+\end{itemize}
+
+What I would add, in this order:
+\begin{enumerate}\setlength\itemsep{0pt}
+\item CI on each pull request: tests, \code{dvc pull}, and a check that \code{dvc repro} has nothing to run.
+\item A duplicate check in the Pandera schema.
+\item A shared remote and MLflow server, with a model registry to roll back a model.
+\item One object with the cleaning, the vectoriser and the classifier.
+\item Monitoring of class proportions, unknown words and confidence, plus a small sample labelled each month.
+\end{enumerate}
+
+\end{document}

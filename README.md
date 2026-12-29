@@ -59,15 +59,15 @@ pytest
 
 ## Versions
 
-| Tag         | Content                                                                  |
-| ----------- | ------------------------------------------------------------------------ |
-| `data-v1`   | original file, 2225 articles                                             |
-| `data-v2`   | exact copies removed, 2126 articles                                      |
-| `data-v3`   | near-identical copies removed with `src/deduplicate.py`, 2122 articles   |
-| `baseline`  | first pipeline                                                           |
-| `models-v1` | Logistic Regression and Naive Bayes, default hyperparameters, data v2    |
-| `models-v2` | tuned models and LSTM, data v3                                           |
-| `final`     | submitted version                                                        |
+| Tag         | Content                                                                |
+| ----------- | ---------------------------------------------------------------------- |
+| `data-v1`   | original file, 2225 articles                                           |
+| `data-v2`   | exact copies removed, 2126 articles                                    |
+| `data-v3`   | near-identical copies removed with `src/deduplicate.py`, 2122 articles |
+| `baseline`  | first pipeline                                                         |
+| `models-v1` | Logistic Regression and Naive Bayes, default hyperparameters, data v2  |
+| `models-v2` | tuned models and LSTM, data v3                                         |
+| `final`     | submitted version                                                      |
 
 Switch with `git checkout <tag>` then `dvc checkout` (`dvc pull` on a fresh clone).
 At `models-v1`, DVC reports missing LSTM files: that version never trained one.
