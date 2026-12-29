@@ -1,0 +1,346 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: python src/validate.py
+    deps:
+    - path: data/raw/bbc-text.csv
+      hash: md5
+      md5: 53f539aa96c05399661fcc34b8ceff56
+      size: 4824412
+    - path: src/validate.py
+      hash: md5
+      md5: 4e900070ef36d17d12bcea7c91966785
+      size: 1106
+    params:
+      conf/data/bbc.yaml:
+        label_column: category
+        labels:
+        - business
+        - entertainment
+        - politics
+        - sport
+        - tech
+        text_column: text
+    outs:
+    - path: reports/validation.json
+      hash: md5
+      md5: 5abfc4d8033a4bb476da0c348ad73fd6
+      size: 37
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+    - path: data/external/nltk_data
+      hash: md5
+      md5: 02f6e4b88caa88ff7813a3df48c794b9.dir
+      size: 10902779
+      nfiles: 36
+    - path: data/raw/bbc-text.csv
+      hash: md5
+      md5: 53f539aa96c05399661fcc34b8ceff56
+      size: 4824412
+    - path: reports/validation.json
+      hash: md5
+      md5: 5abfc4d8033a4bb476da0c348ad73fd6
+      size: 37
+    - path: src/prepare.py
+      hash: md5
+      md5: 09346092065083413b4dd71dd03d6bb8
+      size: 2276
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/data/bbc.yaml:
+        label_column: category
+        stratify: true
+        test_size: 0.25
+        text_column: text
+      conf/preprocessing/default.yaml:
+        keep_words:
+        - my
+        - can
+        - no
+        - why
+        - through
+        - herself
+        - she
+        - he
+        - himself
+        - you
+        - myself
+        - not
+        - here
+        - some
+        - do
+        - does
+        - did
+        - will
+        - should
+        letters_only: true
+        lowercase: true
+        min_token_length: 2
+        normalization: lemma
+        remove_stopwords: true
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 9620dac972733ed688699a5529df37ff.dir
+      size: 3345983
+      nfiles: 2
+    - path: reports/data_stats.json
+      hash: md5
+      md5: f849d8a62d7a218af237f7e7b9c85830
+      size: 117
+  features:
+    cmd: python src/features.py
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 9620dac972733ed688699a5529df37ff.dir
+      size: 3345983
+      nfiles: 2
+    - path: src/features.py
+      hash: md5
+      md5: 1e8cc7c26e1b566d9c1d45b978b7da28
+      size: 1000
+    params:
+      conf/features/tfidf.yaml:
+        max_features:
+        min_df: 1
+        ngram_max: 2
+        ngram_min: 1
+        norm: l2
+        sublinear_tf: true
+    outs:
+    - path: data/features
+      hash: md5
+      md5: 1859a7bd71d4b75510baebc687f71cdf.dir
+      size: 12061460
+      nfiles: 3
+  train@logreg:
+    cmd: python src/train.py model=logreg output_dir=models/logreg 
+      metrics_file=reports/train_logreg.json
+    deps:
+    - path: data/features
+      hash: md5
+      md5: 1859a7bd71d4b75510baebc687f71cdf.dir
+      size: 12061460
+      nfiles: 3
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 8e2b90a384b4441de2918a34462ca0fb
+      size: 829147
+    - path: data/processed/train.csv
+      hash: md5
+      md5: c06920b23d5c310a37b33140d4d3484c
+      size: 2516836
+    - path: src/classical.py
+      hash: md5
+      md5: f3af55942811a0b4ae70cb1dc65c5d69
+      size: 1259
+    - path: src/train.py
+      hash: md5
+      md5: b437cf0d3faa1f917624d95c82a668d0
+      size: 3438
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/model/logreg.yaml:
+        C: 10.0
+        cv_folds: 5
+        family: classical
+        max_iter: 1000
+        name: logreg
+    outs:
+    - path: models/logreg
+      hash: md5
+      md5: 92a7dd1b14ea6e7b5d3d31da9c120924.dir
+      size: 18863241
+      nfiles: 3
+    - path: reports/train_logreg.json
+      hash: md5
+      md5: 35dee346d3660a2a5c01435594c22d50
+      size: 113
+  train@naive_bayes:
+    cmd: python src/train.py model=naive_bayes output_dir=models/naive_bayes 
+      metrics_file=reports/train_naive_bayes.json
+    deps:
+    - path: data/features
+      hash: md5
+      md5: 1859a7bd71d4b75510baebc687f71cdf.dir
+      size: 12061460
+      nfiles: 3
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 8e2b90a384b4441de2918a34462ca0fb
+      size: 829147
+    - path: data/processed/train.csv
+      hash: md5
+      md5: c06920b23d5c310a37b33140d4d3484c
+      size: 2516836
+    - path: src/classical.py
+      hash: md5
+      md5: f3af55942811a0b4ae70cb1dc65c5d69
+      size: 1259
+    - path: src/train.py
+      hash: md5
+      md5: b437cf0d3faa1f917624d95c82a668d0
+      size: 3438
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/model/naive_bayes.yaml:
+        alpha: 0.01
+        cv_folds: 5
+        family: classical
+        name: naive_bayes
+    outs:
+    - path: models/naive_bayes
+      hash: md5
+      md5: 2c263707e8f6a3f67082e04d372d5172.dir
+      size: 29909188
+      nfiles: 3
+    - path: reports/train_naive_bayes.json
+      hash: md5
+      md5: 8719948d7439491ab2e138e708c1df1c
+      size: 115
+  train@lstm:
+    cmd: python src/train.py model=lstm output_dir=models/lstm 
+      metrics_file=reports/train_lstm.json
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 9620dac972733ed688699a5529df37ff.dir
+      size: 3345983
+      nfiles: 2
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 8e2b90a384b4441de2918a34462ca0fb
+      size: 829147
+    - path: data/processed/train.csv
+      hash: md5
+      md5: c06920b23d5c310a37b33140d4d3484c
+      size: 2516836
+    - path: src/lstm.py
+      hash: md5
+      md5: c81d729d7905188ef28b247559c58bea
+      size: 4837
+    - path: src/train.py
+      hash: md5
+      md5: b437cf0d3faa1f917624d95c82a668d0
+      size: 3438
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/model/lstm.yaml:
+        batch_size: 32
+        dropout: 0.3
+        embedding_dim: 128
+        epochs: 10
+        family: lstm
+        grad_clip: 1.0
+        hidden_dim: 64
+        learning_rate: 0.002
+        max_len: 250
+        name: lstm
+        num_threads: 4
+        patience: 3
+        val_size: 0.15
+        vocab_size: 15000
+    outs:
+    - path: models/lstm
+      hash: md5
+      md5: e29927e1f532a0832f4efaaef9e4060b.dir
+      size: 8436207
+      nfiles: 3
+    - path: reports/train_lstm.json
+      hash: md5
+      md5: 4ba77b2828d636697f78cba371d6d6a7
+      size: 115
+  evaluate:
+    cmd: python src/evaluate.py
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 9620dac972733ed688699a5529df37ff.dir
+      size: 3345983
+      nfiles: 2
+    - path: data/raw/bbc-text.csv
+      hash: md5
+      md5: 53f539aa96c05399661fcc34b8ceff56
+      size: 4824412
+    - path: models/logreg
+      hash: md5
+      md5: 92a7dd1b14ea6e7b5d3d31da9c120924.dir
+      size: 18863241
+      nfiles: 3
+    - path: models/lstm
+      hash: md5
+      md5: e29927e1f532a0832f4efaaef9e4060b.dir
+      size: 8436207
+      nfiles: 3
+    - path: models/naive_bayes
+      hash: md5
+      md5: 2c263707e8f6a3f67082e04d372d5172.dir
+      size: 29909188
+      nfiles: 3
+    - path: src/evaluate.py
+      hash: md5
+      md5: 7e8d8a3112fa4dad8354c00e435d39b3
+      size: 2025
+    - path: src/plots.py
+      hash: md5
+      md5: e003399e0b8cab31bb66784710781c84
+      size: 1393
+    params:
+      conf/config.yaml:
+        seed: 42
+      conf/data/bbc.yaml:
+        labels:
+        - business
+        - entertainment
+        - politics
+        - sport
+        - tech
+      conf/evaluation/default.yaml:
+        max_error_snippet: 200
+        wordcloud_max_words: 80
+    outs:
+    - path: reports/errors.csv
+      hash: md5
+      md5: 80072c1314d5650515aef868cb282eaf
+      size: 9790
+    - path: reports/figures
+      hash: md5
+      md5: 803f84b8be8de6bfd3d18aa3ac852f63.dir
+      size: 590364
+      nfiles: 4
+    - path: reports/metrics.json
+      hash: md5
+      md5: d483ff9fcdca4c9bbf11c207ff704ea6
+      size: 1036
+    - path: reports/predictions_logreg.csv
+      hash: md5
+      md5: f5274171cad9dc43dc63465304fc13ed
+      size: 9027
+    - path: reports/predictions_lstm.csv
+      hash: md5
+      md5: 5fa6ac3b2a293e7d73d1c0bb093fbb3a
+      size: 9024
+    - path: reports/predictions_naive_bayes.csv
+      hash: md5
+      md5: 214071d9993d90c8baad5410b0d0b190
+      size: 9036
+  gate:
+    cmd: python src/gate.py
+    deps:
+    - path: reports/metrics.json
+      hash: md5
+      md5: d483ff9fcdca4c9bbf11c207ff704ea6
+      size: 1036
+    - path: src/gate.py
+      hash: md5
+      md5: e3103701bfba8013c500731faa762731
+      size: 633
+    params:
+      conf/evaluation/default.yaml:
+        min_accuracy: 0.93

@@ -1,0 +1,19 @@
+defaults:
+  - paths: default
+  - data: bbc
+  - preprocessing: default
+  - features: tfidf
+  - model: logreg
+  - evaluation: default
+  - mlflow: default
+  - _self_
+
+seed: 42
+
+# overridden in dvc.yaml
+output_dir: ${hydra:runtime.output_dir}
+metrics_file: ${output_dir}/metrics.json
+
+hydra:
+  job:
+    chdir: false

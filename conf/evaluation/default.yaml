@@ -1,0 +1,3 @@
+max_error_snippet: 200
+wordcloud_max_words: 80
+min_accuracy: 0.93         # gate: just under the first Naive Bayes (0.94)

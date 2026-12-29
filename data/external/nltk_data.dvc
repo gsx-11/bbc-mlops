@@ -1,0 +1,6 @@
+outs:
+- md5: 02f6e4b88caa88ff7813a3df48c794b9.dir
+  size: 10902779
+  nfiles: 36
+  hash: md5
+  path: nltk_data

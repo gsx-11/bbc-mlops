@@ -1,0 +1,120 @@
+# params: the Hydra files or keys each stage reads. conf/mlflow is not listed: it changes no result.
+vars:
+  - conf/paths/default.yaml
+
+stages:
+  validate:
+    cmd: python src/validate.py
+    deps:
+      - ${raw_data}
+      - src/validate.py
+    params:
+      - conf/data/bbc.yaml:
+          - text_column
+          - label_column
+          - labels
+    outs:
+      - ${reports_dir}/validation.json:
+          cache: false
+
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+      - ${raw_data}
+      - ${nltk_data}
+      - ${reports_dir}/validation.json
+      - src/prepare.py
+    params:
+      - conf/config.yaml:
+          - seed
+      - conf/data/bbc.yaml:
+          - text_column
+          - label_column
+          - test_size
+          - stratify
+      - conf/preprocessing/default.yaml:
+    outs:
+      - ${processed_dir}
+    metrics:
+      - ${reports_dir}/data_stats.json:
+          cache: false
+
+  features:
+    cmd: python src/features.py
+    deps:
+      - ${processed_dir}
+      - src/features.py
+    params:
+      - conf/features/tfidf.yaml:
+    outs:
+      - ${features_dir}
+
+  train:
+    foreach:
+      logreg:
+        input: ${features_dir}
+        code: src/classical.py
+      naive_bayes:
+        input: ${features_dir}
+        code: src/classical.py
+      lstm:
+        input: ${processed_dir}
+        code: src/lstm.py
+    do:
+      cmd: >-
+        python src/train.py model=${key}
+        output_dir=${models_dir}/${key}
+        metrics_file=${reports_dir}/train_${key}.json
+      deps:
+        - ${processed_dir}/train.csv
+        - ${processed_dir}/test.csv
+        - ${item.input}
+        - ${item.code}
+        - src/train.py
+      params:
+        - conf/config.yaml:
+            - seed
+        - conf/model/${key}.yaml:
+      outs:
+        - ${models_dir}/${key}
+      metrics:
+        - ${reports_dir}/train_${key}.json:
+            cache: false
+
+  evaluate:
+    cmd: python src/evaluate.py
+    deps:
+      - ${raw_data}
+      - ${processed_dir}
+      - ${models_dir}/logreg
+      - ${models_dir}/naive_bayes
+      - ${models_dir}/lstm
+      - src/evaluate.py
+      - src/plots.py
+    params:
+      - conf/config.yaml:
+          - seed
+      - conf/data/bbc.yaml:
+          - labels
+      - conf/evaluation/default.yaml:
+          - max_error_snippet
+          - wordcloud_max_words
+    outs:
+      - ${reports_dir}/errors.csv
+      - ${reports_dir}/figures
+    metrics:
+      - ${reports_dir}/metrics.json:
+          cache: false
+    plots:
+      - ${reports_dir}/predictions_logreg.csv: {template: confusion, x: predicted, y: label}
+      - ${reports_dir}/predictions_naive_bayes.csv: {template: confusion, x: predicted, y: label}
+      - ${reports_dir}/predictions_lstm.csv: {template: confusion, x: predicted, y: label}
+
+  gate:
+    cmd: python src/gate.py
+    deps:
+      - ${reports_dir}/metrics.json
+      - src/gate.py
+    params:
+      - conf/evaluation/default.yaml:
+          - min_accuracy

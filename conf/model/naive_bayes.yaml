@@ -1,0 +1,4 @@
+name: naive_bayes
+family: classical
+alpha: 0.01
+cv_folds: 5
