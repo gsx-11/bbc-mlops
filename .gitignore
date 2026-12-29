@@ -28,3 +28,5 @@ __pycache__/
 /report/*.toc
 
 /mlflow-data/
+/report/*.fls
+/report/*.fdb_latexmk
