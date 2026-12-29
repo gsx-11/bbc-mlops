@@ -1,6 +1,4 @@
 {
-  "status": "passed",
-  "n_rows": 2126,
-  "n_failures": 0,
+  "rows": 2122,
   "failures": []
 }
