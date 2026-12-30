@@ -70,6 +70,6 @@ pytest
 | `final`     | submitted version                                                      |
 
 Switch with `git checkout <tag>` then `dvc checkout` (`dvc pull` on a fresh clone).
-At `models-v1`, DVC reports missing LSTM files: that version never trained one.
+At `models-v1`, DVC reports missing LSTM files because the LSTM was added later.
 
 `legacy/` holds the original scripts. BERT was not run.
